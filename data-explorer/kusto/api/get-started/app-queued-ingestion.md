@@ -3,7 +3,7 @@ title: Create an app to get data using queued ingestion
 description: Learn how to create an app to get data using queued ingestion of the Kusto client libraries.
 ms.reviewer: yogilad
 ms.topic: how-to
-ms.date: 11/16/2025
+ms.date: 12/04/2026
 zone_pivot_groups: ingest-api
 ms.custom: sfi-ropc-nochange
  
@@ -34,13 +34,19 @@ In this article, you learn how to:
 >
 > The Ingest API now has two versions: V1 and V2. The V1 API is the original API, while the V2 API is a reimagined version that simplifies the ingest API while offering more customization.
 >
-> Ingest Version 2 is in **preview** and is available in the following languages: C#
+> Ingest Version 2 is in **preview** and is available in C# and Java.
 
 ## Prerequisites
 
 - [Set up your development environment](app-set-up.md) to use the Kusto client library.
 
 ## Before you begin
+
+::: zone pivot="preview"
+
+For the Java V2 walkthrough, select **Create with command** below and run both commands in your database.
+
+::: zone-end
 
 - Use one of the following methods to create the *MyStormEvents* table and, as only a small amount of data is being ingested, set its ingestion batching policy timeout to 10 seconds:
 
@@ -83,7 +89,7 @@ In this article, you learn how to:
 
 ## Queue a file for ingestion and query the results
 
-In your preferred IDE or text editor, create a project or file named *basic ingestion* using the convention appropriate for your preferred language. Place the *stormevent.csv* file in the same location as your app.
+In your preferred IDE or text editor, create a project or file named *basic ingestion* using the convention appropriate for your preferred language. Place *stormevents.csv* in the directory where you run the app.
 
 > [!NOTE]
 > In the following examples you use two clients, one to query your cluster and the other to ingest data into your cluster. For languages where the client library supports it, both clients share the same user prompt authenticator, resulting in a single user prompt instead of one for each client.
@@ -213,6 +219,8 @@ Add the following code:
     
     #### [Java](#tab/java)
     
+    ::: zone pivot="latest"
+
     > [!NOTE]
     > The Java SDK doesn't currently support both clients sharing the same user prompt authenticator, resulting in a user prompt for each client.
     
@@ -252,7 +260,22 @@ Add the following code:
     }
     ```
 
-1. Create a connection string builder object that defines the data ingestion URI, where possible, using the sharing the same authentication credentials as the cluster URI. Replace the `<your_ingestion_uri>` placeholder with data ingestion URI.
+    ::: zone-end
+    ::: zone pivot="preview"
+
+    [!INCLUDE [Java Ingest V2 setup](../../includes/java-ingest-v2-setup.md)]
+
+    In `BatchIngestion.main`, create the query client and get the initial row count. The complete app, including its imports, appears below.
+
+    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="Connect":::
+
+    Add this method to `BatchIngestion` to print the query results:
+
+    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="PrintQuery":::
+
+    ::: zone-end
+
+1. Prepare the ingestion client. If the example uses `<your_ingestion_uri>`, replace it with your data ingestion URI.
 
     ::: zone pivot="latest"
         
@@ -320,11 +343,13 @@ Add the following code:
         
     #### [Java](#tab/java)
     
-    Not applicable
+    Add these imports. The ingestion client uses the same query URI and credential as the query client.
+
+    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="IngestImports":::
 
     ::: zone-end
     
-1. Ingest the *stormevent.csv* file by adding it to the batch queue.
+1. Ingest the *stormevents.csv* file by adding it to the batch queue.
 
     ::: zone pivot="latest"
     
@@ -443,8 +468,10 @@ Add the following code:
     
     #### [Java](#tab/java)
     
-    Not applicable
-    
+    Skip the CSV header so it isn't ingested as a storm event.
+
+    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="QueueFile":::
+
     ::: zone-end
     
 1. Query the number of rows in the table after ingesting the file, and show the last row ingested.
@@ -515,6 +542,8 @@ Add the following code:
     
     #### [Java](#tab/java)
     
+    ::: zone pivot="latest"
+
     ```java
        System.out.println("\nWaiting 30 seconds for ingestion to complete ...");
        Thread.sleep(30000);
@@ -530,6 +559,15 @@ Add the following code:
        System.out.println("\nLast ingested row:");
        printResultsAsValueList(primaryResults);
     ```
+
+    ::: zone-end
+    ::: zone pivot="preview"
+
+    `get()` waits for the request to be queued, not for the rows to be available. If the count hasn't changed after 30 seconds, run the queries again without resubmitting the file.
+
+    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="QueryAfter":::
+
+    ::: zone-end
     
     ---
 
@@ -888,7 +926,7 @@ Not applicable
 
 #### [Java](#tab/java)
 
-Not applicable
+:::code language="java" source="samples/ingest-v2/BatchIngestion.java":::
 
 ---
 
@@ -991,12 +1029,25 @@ For example, you can modify the app replacing the *ingest from file* code, as fo
 
    #### [Java](#tab/java)
 
+    ::: zone pivot="latest"
+
     ```java
     import java.io.ByteArrayInputStream;
     import java.io.InputStream;
     import java.nio.charset.StandardCharsets;
     import com.microsoft.azure.kusto.ingest.source.StreamSourceInfo;
     ```
+
+    ::: zone-end
+    ::: zone pivot="preview"
+
+    ```java
+    import java.io.ByteArrayInputStream;
+    import java.nio.charset.StandardCharsets;
+    import com.microsoft.azure.kusto.ingest.v2.source.StreamSource;
+    ```
+
+    ::: zone-end
 
 1. Add an in-memory string with the data to ingest.
 
@@ -1027,11 +1078,24 @@ For example, you can modify the app replacing the *ingest from file* code, as fo
 
    #### [Java](#tab/java)
 
+    ::: zone pivot="latest"
+
     ```java
     String singleLine = "2018-01-26 00:00:00.0000000,2018-01-27 14:00:00.0000000,MEXICO,0,0,Unknown,\"{}\"";
     InputStream stream = new ByteArrayInputStream(StandardCharsets.UTF_8.encode(singleLine).array());
     StreamSourceInfo streamSourceInfo = new StreamSourceInfo(stream);
     ```
+
+    ::: zone-end
+    ::: zone pivot="preview"
+
+    ```java
+    String row = "2018-01-26 00:00:00,2018-01-27 14:00:00,MEXICO,0,0,Unknown,\"{}\"";
+    var stream = new ByteArrayInputStream(row.getBytes(StandardCharsets.UTF_8));
+    var source = new StreamSource(stream, Format.csv);
+    ```
+
+    ::: zone-end
 
 1. Set the ingestion properties to not ignore the first record as the in-memory string doesn't have a header row.
 
@@ -1085,12 +1149,12 @@ For example, you can modify the app replacing the *ingest from file* code, as fo
     
     #### [Java](#tab/java)
     
-    Not applicable
-    
+    Remove `props` from the file example. Pass `null` for the request properties to keep the first (and only) row.
+
     ::: zone-end
     
 1. Ingest the in-memory data by adding it to the batch queue. Where possible, provide the size of the raw data.
-1. 
+
     ::: zone pivot="latest"
 
     #### [C\#](#tab/csharp)
@@ -1120,32 +1184,35 @@ For example, you can modify the app replacing the *ingest from file* code, as fo
     ```java
     ingestClient.ingestFromStream(streamSourceInfo, ingestProps);
     ```
-  ::: zone-end
-  ::: zone pivot="preview"
 
-  #### [C\#](#tab/csharp)
+    ::: zone-end
+    ::: zone pivot="preview"
 
-  ```csharp
-      var streamSource = new StreamSource(stringStream, DataSourceCompressionType.None, DataSourceFormat.csv);
+    #### [C\#](#tab/csharp)
 
-      await ingestClient.IngestAsync(streamSource, database, table);
-  ```
+    ```csharp
+    var streamSource = new StreamSource(stringStream, DataSourceCompressionType.None, DataSourceFormat.csv);
 
-  #### [Python](#tab/python)
+    await ingestClient.IngestAsync(streamSource, database, table);
+    ```
 
-  Not applicable
+    #### [Python](#tab/python)
 
-  #### [TypeScript](#tab/typescript)
+    Not applicable
 
-  Not applicable
+    #### [TypeScript](#tab/typescript)
 
-  <!-- #### [Go](#tab/go) -->
+    Not applicable
 
-  #### [Java](#tab/java)
+    <!-- #### [Go](#tab/go) -->
 
-  Not applicable
+    #### [Java](#tab/java)
 
-  ::: zone-end
+    ```java
+    ingestClient.ingestAsyncJava(database, table, source, null).get();
+    ```
+
+    ::: zone-end
 
 An outline of the updated code should look like this:
 
@@ -1359,7 +1426,14 @@ Not applicable
 
 #### [Java](#tab/java)
 
-Not applicable
+Keep the query code and the queued client from the file example. Replace the three statements inside the `try` block with:
+
+```java
+String row = "2018-01-26 00:00:00,2018-01-27 14:00:00,MEXICO,0,0,Unknown,\"{}\"";
+var stream = new ByteArrayInputStream(row.getBytes(StandardCharsets.UTF_8));
+var source = new StreamSource(stream, Format.csv);
+ingestClient.ingestAsyncJava(database, table, source, null).get();
+```
 
 ---
 
@@ -1418,9 +1492,22 @@ For example, you can modify the app replacing the *ingest from memory* code with
 
     #### [Java](#tab/java)
 
+    ::: zone pivot="latest"
+
     ```java
     import com.microsoft.azure.kusto.ingest.source.BlobSourceInfo;
     ```
+
+    ::: zone-end
+    ::: zone pivot="preview"
+
+    ```java
+    import com.microsoft.azure.kusto.ingest.v2.source.BlobSource;
+    import com.microsoft.azure.kusto.ingest.v2.source.CompressionType;
+    import java.util.UUID;
+    ```
+
+    ::: zone-end
 
 1. Create a blob descriptor using the blob URI, set the ingestion properties, and then ingest data from the blob. Replace the `<your_blob_uri>` placeholder with the blob URI.
     ::: zone pivot="latest"
@@ -1486,8 +1573,15 @@ For example, you can modify the app replacing the *ingest from memory* code with
     
     #### [Java](#tab/java)
     
-    Not applicable
-    
+    Set the `STORM_EVENTS_BLOB_URI` environment variable to the readable blob URI. The uploaded sample includes a header, just like the local file.
+
+    ```java
+    var blob = new BlobSource(System.getenv("STORM_EVENTS_BLOB_URI"), Format.csv,
+            UUID.randomUUID(), CompressionType.NONE);
+    var props = IngestRequestPropertiesBuilder.create().withIgnoreFirstRecord(true).build();
+    ingestClient.ingestAsyncJava(database, table, blob, props).get();
+    ```
+
     ::: zone-end
 
 An outline of the updated code should look like this:
@@ -1693,7 +1787,17 @@ Not applicable
 
 #### [Java](#tab/java)
 
-Not applicable
+Replace the queued client's `try` block with the following code. Keep the queries before and after it.
+
+```java
+try (var ingestClient = QueuedIngestClientBuilder.create(clusterUri)
+        .withAuthentication(credential).build()) {
+    var blob = new BlobSource(System.getenv("STORM_EVENTS_BLOB_URI"), Format.csv,
+            UUID.randomUUID(), CompressionType.NONE);
+    var props = IngestRequestPropertiesBuilder.create().withIgnoreFirstRecord(true).build();
+    ingestClient.ingestAsyncJava(database, table, blob, props).get();
+}
+```
 
 ---
 

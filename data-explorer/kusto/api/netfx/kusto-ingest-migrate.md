@@ -2,13 +2,76 @@
 title: Kusto Ingest - Migrate V1 to V2
 description: Guide to migrating Kusto ingestion from Ingest V1 to Ingest V2. Covers client builders, sources, uploaders, ingestion properties, and status tracking with examples.
 ms.topic: concept-article
-ms.date: 08/27/2025
+ms.date: 12/04/2026
 ms.reviewer: yogilad
 ---
 
 # Migrating from Ingest V1 to Ingest V2
 
 This guide provides code migration steps from Ingest V1 SDK to the Ingest V2 SDK. The guide walks through key differences and improvements and includes detailed code examples and best practice recommendations.
+
+For Java, start with the example below. For .NET, start with [Creating the Ingest client](#creating-the-ingest-client).
+
+## Migrate a Java app
+
+The following examples queue the same CSV file with a header row. The database, table, and file don't change. What changes is how you create the client, describe the source, and check the result.
+
+**Before: Java Ingest V1 (`kusto-ingest`)**
+
+```java
+import com.microsoft.azure.kusto.data.auth.ConnectionStringBuilder;
+import com.microsoft.azure.kusto.ingest.IngestClientFactory;
+import com.microsoft.azure.kusto.ingest.IngestionProperties;
+import com.microsoft.azure.kusto.ingest.source.FileSourceInfo;
+
+// Inside a method that declares throws Exception:
+var connection = ConnectionStringBuilder.createWithUserPrompt("<your_ingestion_uri>");
+try (var client = IngestClientFactory.createClient(connection)) {
+    var props = new IngestionProperties("<your_database>", "MyStormEvents");
+    props.setDataFormat(IngestionProperties.DataFormat.CSV);
+    props.setIgnoreFirstRecord(true);
+    client.ingestFromFile(new FileSourceInfo("stormevents.csv"), props);
+}
+```
+
+**After: Java Ingest V2 (preview)**
+
+[!INCLUDE [Java Ingest V2 setup](../../includes/java-ingest-v2-setup.md)]
+
+Replace the factory with a builder. Put the format on the source and pass the database and table to `ingestAsyncJava`. Use the same method for a `FileSource`, `StreamSource`, or `BlobSource`.
+
+```java
+import com.azure.identity.AzureCliCredentialBuilder;
+import com.microsoft.azure.kusto.ingest.v2.builders.QueuedIngestClientBuilder;
+import com.microsoft.azure.kusto.ingest.v2.client.IngestionOperation;
+import com.microsoft.azure.kusto.ingest.v2.common.models.IngestRequestPropertiesBuilder;
+import com.microsoft.azure.kusto.ingest.v2.models.Format;
+import com.microsoft.azure.kusto.ingest.v2.source.FileSource;
+import java.nio.file.Path;
+import java.time.Duration;
+
+// Inside a method that declares throws Exception:
+String database = "<your_database>";
+String table = "MyStormEvents";
+var credential = new AzureCliCredentialBuilder().build();
+try (var client = QueuedIngestClientBuilder.create("<your_cluster_uri>")
+        .withAuthentication(credential).build()) {
+    var file = new FileSource(Path.of("stormevents.csv"), Format.csv);
+    var props = IngestRequestPropertiesBuilder.create()
+            .withIgnoreFirstRecord(true).withEnableTracking(true).build();
+    var result = client.ingestAsyncJava(database, table, file, props).get();
+
+    var operation = new IngestionOperation(result.getIngestResponse().getIngestionOperationId(),
+            database, table, result.getIngestionType());
+    System.out.println("Queued operation ID: " + operation.getOperationId());
+    var details = client.pollForCompletion(operation, Duration.ofSeconds(30), Duration.ofMinutes(10)).get();
+    System.out.println("Ingestion status: " + details.getStatus());
+}
+```
+
+For queued ingestion, a successful `ingestAsyncJava(...).get()` means the request was accepted, not that the data was ingested. The example enables tracking, prints the operation ID, and checks for completion every 30 seconds for up to 10 minutes. A timeout doesn't mean ingestion failed. Check the existing operation rather than resubmitting the file.
+
+For managed streaming, use `ManagedStreamingIngestClientBuilder` instead. See the [Java managed streaming example](../get-started/app-managed-streaming-ingest.md?pivots=preview&tabs=java) for both file and in-memory sources.
 
 ## Creating the Ingest client
 

@@ -3,7 +3,7 @@ title: Create an App to Get Data Using the Managed Streaming Ingestion Client
 description: Learn how to create an app to ingest data from a file or in-memory stream using the managed streaming ingestion client.
 ms.reviewer: yogilad
 ms.topic: how-to
-ms.date: 03/15/2026
+ms.date: 12/04/2026
 zone_pivot_groups: ingest-api
  
 
@@ -32,7 +32,7 @@ In this article, you learn how to ingest data to Kusto by using the managed stre
 >
 > The Ingest API now has two versions: V1 and V2. The V1 API is the original API. The V2 API is a reimagined version that simplifies the ingest API while offering more customization.
 >
-> Ingest Version 2 is in **preview** and is available in the following languages: C#
+> Ingest Version 2 is in **preview** and is available in C# and Java.
 > 
 > Also, the Query V2 API isn't related to the Ingest V2 API.
 
@@ -117,9 +117,7 @@ For more information about streaming policy, see [Streaming ingestion policy](..
 
 ## Create a basic client application
 
-Create a basic client application that connects to the Kusto Help cluster.
-Enter the cluster query and ingest URI and database name in the relevant variables.
-The app uses two clients: one for querying and one for ingestion. Each client brings up a browser window to authenticate the user.
+Connect to the database where you created *MyStormEvents*. The app uses one client for queries and another for ingestion. Enter the database name and the URI or URIs required by your client.
 
 :::zone pivot="latest"
 ### [C#](#tab/c-sharp)
@@ -573,8 +571,52 @@ Not applicable.
 
 ### [Java](#tab/java)
 
-Not applicable.
+[!INCLUDE [Java Ingest V2 setup](../../includes/java-ingest-v2-setup.md)]
 
+Place the **headerless** *stormevents.csv* from this article in the directory where you run the app. The example uses the same credential for both clients and prints which ingestion method the managed client used.
+
+```java
+package com.mycompany.app;
+
+import com.azure.identity.AzureCliCredentialBuilder;
+import com.microsoft.azure.kusto.data.ClientFactory;
+import com.microsoft.azure.kusto.data.auth.ConnectionStringBuilder;
+import com.microsoft.azure.kusto.ingest.v2.builders.ManagedStreamingIngestClientBuilder;
+import com.microsoft.azure.kusto.ingest.v2.models.Format;
+import com.microsoft.azure.kusto.ingest.v2.source.FileSource;
+import java.nio.file.Path;
+
+public class ManagedStreamingIngestion {
+    public static void main(String[] args) throws Exception {
+        String clusterUri = "<your_cluster_uri>";
+        String database = "<your_database>";
+        String table = "MyStormEvents";
+        var credential = new AzureCliCredentialBuilder().build();
+        var queryClient = ClientFactory.createClient(
+                ConnectionStringBuilder.createWithTokenCredential(clusterUri, credential));
+        String countQuery = table + " | count";
+        System.out.println("Rows before ingestion: " +
+                queryClient.executeQuery(database, countQuery).getPrimaryResults().getData());
+
+        try (var ingestClient = ManagedStreamingIngestClientBuilder.create(clusterUri)
+                .withAuthentication(credential).build()) {
+            var source = new FileSource(Path.of("stormevents.csv"), Format.csv);
+            var result = ingestClient.ingestAsyncJava(database, table, source, null).get();
+            System.out.println("Ingestion method: " + result.getIngestionType());
+        }
+
+        System.out.println("Rows after ingestion: " +
+                queryClient.executeQuery(database, countQuery).getPrimaryResults().getData());
+        System.out.println("Example row: " + queryClient.executeQuery(database,
+                table + " | top 1 by EndTime").getPrimaryResults().getData());
+    }
+}
+```
+
+If the method is `QUEUED`, the request was accepted but the rows might not be visible yet. Run the queries again later without resubmitting the data.
+
+> [!IMPORTANT]
+> In Java preview `0.0.1-beta`, if a streaming attempt has already read a `FileSource`, the client can't rewind that file for a retry or for fallback to queued ingestion. If you need reliable retries for a file, use [queued ingestion](app-queued-ingestion.md?pivots=preview&tabs=java) from the start.
 
 ---
 
@@ -710,7 +752,21 @@ Not applicable.
 
 ### [Java](#tab/java)
 
-Not applicable.
+Keep the managed streaming client and the `ingestAsyncJava` call from the file example. Add these imports:
+
+```java
+import com.microsoft.azure.kusto.ingest.v2.source.StreamSource;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+```
+
+Replace only the `FileSource` declaration with a `StreamSource` containing one CSV row and no header:
+
+```java
+String row = "2018-01-26 00:00:00,2018-01-27 14:00:00,MEXICO,0,0,Unknown,\"{}\"";
+var stream = new ByteArrayInputStream(row.getBytes(StandardCharsets.UTF_8));
+var source = new StreamSource(stream, Format.csv);
+```
 
 ---
 :::zone-end
