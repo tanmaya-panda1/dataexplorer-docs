@@ -267,11 +267,30 @@ Add the following code:
 
     In `BatchIngestion.main`, create the query client and get the initial row count. The complete app, including its imports, appears below.
 
-    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="Connect":::
+    ```java
+    String clusterUri = "<your_cluster_uri>";
+    String database = "<your_database>";
+    String table = "MyStormEvents";
+    var credential = new AzureCliCredentialBuilder().build();
+    Client kustoClient = ClientFactory.createClient(
+            ConnectionStringBuilder.createWithTokenCredential(clusterUri, credential));
+    System.out.println("Number of rows before ingestion:");
+    printQuery(kustoClient, database, table + " | count");
+    ```
 
     Add this method to `BatchIngestion` to print the query results:
 
-    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="PrintQuery":::
+    ```java
+    static void printQuery(Client client, String database, String query) throws Exception {
+        var results = client.executeQuery(database, query).getPrimaryResults();
+        while (results.next()) {
+            var columns = results.getColumns();
+            for (int i = 0; i < columns.length; i++) {
+                System.out.println(columns[i].getColumnName() + " - " + results.getObject(i));
+            }
+        }
+    }
+    ```
 
     ::: zone-end
 
@@ -345,7 +364,13 @@ Add the following code:
     
     Add these imports. The ingestion client uses the same query URI and credential as the query client.
 
-    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="IngestImports":::
+    ```java
+    import com.microsoft.azure.kusto.ingest.v2.builders.QueuedIngestClientBuilder;
+    import com.microsoft.azure.kusto.ingest.v2.common.models.IngestRequestPropertiesBuilder;
+    import com.microsoft.azure.kusto.ingest.v2.models.Format;
+    import com.microsoft.azure.kusto.ingest.v2.source.FileSource;
+    import java.nio.file.Path;
+    ```
 
     ::: zone-end
     
@@ -470,7 +495,14 @@ Add the following code:
     
     Skip the CSV header so it isn't ingested as a storm event.
 
-    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="QueueFile":::
+    ```java
+    try (var ingestClient = QueuedIngestClientBuilder.create(clusterUri)
+            .withAuthentication(credential).build()) {
+        var file = new FileSource(Path.of("stormevents.csv"), Format.csv);
+        var props = IngestRequestPropertiesBuilder.create().withIgnoreFirstRecord(true).build();
+        ingestClient.ingestAsyncJava(database, table, file, props).get();
+    }
+    ```
 
     ::: zone-end
     
@@ -565,7 +597,13 @@ Add the following code:
 
     `get()` waits for the request to be queued, not for the rows to be available. If the count hasn't changed after 30 seconds, run the queries again without resubmitting the file.
 
-    :::code language="java" source="samples/ingest-v2/BatchIngestion.java" id="QueryAfter":::
+    ```java
+    Thread.sleep(30_000);
+    System.out.println("Number of rows after ingestion:");
+    printQuery(kustoClient, database, table + " | count");
+    System.out.println("Last ingested row:");
+    printQuery(kustoClient, database, table + " | top 1 by ingestion_time()");
+    ```
 
     ::: zone-end
     
@@ -926,7 +964,55 @@ Not applicable
 
 #### [Java](#tab/java)
 
-:::code language="java" source="samples/ingest-v2/BatchIngestion.java":::
+```java
+package com.mycompany.app;
+
+import com.azure.identity.AzureCliCredentialBuilder;
+import com.microsoft.azure.kusto.data.Client;
+import com.microsoft.azure.kusto.data.ClientFactory;
+import com.microsoft.azure.kusto.data.auth.ConnectionStringBuilder;
+import com.microsoft.azure.kusto.ingest.v2.builders.QueuedIngestClientBuilder;
+import com.microsoft.azure.kusto.ingest.v2.common.models.IngestRequestPropertiesBuilder;
+import com.microsoft.azure.kusto.ingest.v2.models.Format;
+import com.microsoft.azure.kusto.ingest.v2.source.FileSource;
+import java.nio.file.Path;
+
+public class BatchIngestion {
+    public static void main(String[] args) throws Exception {
+        String clusterUri = "<your_cluster_uri>";
+        String database = "<your_database>";
+        String table = "MyStormEvents";
+        var credential = new AzureCliCredentialBuilder().build();
+        Client kustoClient = ClientFactory.createClient(
+                ConnectionStringBuilder.createWithTokenCredential(clusterUri, credential));
+        System.out.println("Number of rows before ingestion:");
+        printQuery(kustoClient, database, table + " | count");
+
+        try (var ingestClient = QueuedIngestClientBuilder.create(clusterUri)
+                .withAuthentication(credential).build()) {
+            var file = new FileSource(Path.of("stormevents.csv"), Format.csv);
+            var props = IngestRequestPropertiesBuilder.create().withIgnoreFirstRecord(true).build();
+            ingestClient.ingestAsyncJava(database, table, file, props).get();
+        }
+
+        Thread.sleep(30_000);
+        System.out.println("Number of rows after ingestion:");
+        printQuery(kustoClient, database, table + " | count");
+        System.out.println("Last ingested row:");
+        printQuery(kustoClient, database, table + " | top 1 by ingestion_time()");
+    }
+
+    static void printQuery(Client client, String database, String query) throws Exception {
+        var results = client.executeQuery(database, query).getPrimaryResults();
+        while (results.next()) {
+            var columns = results.getColumns();
+            for (int i = 0; i < columns.length; i++) {
+                System.out.println(columns[i].getColumnName() + " - " + results.getObject(i));
+            }
+        }
+    }
+}
+```
 
 ---
 
