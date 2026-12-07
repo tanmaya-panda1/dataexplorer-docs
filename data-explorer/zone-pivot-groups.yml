@@ -19,6 +19,14 @@ groups:
     title: Ingest v1
   - id: preview
     title: Ingest v2 (preview)
+- id: ingest-sdk-language
+  title: Programming language
+  prompt: Select your programming language
+  pivots:
+  - id: csharp
+    title: C#
+  - id: java
+    title: Java
 - id: kql-flavors-adx-fabric
   title: Kusto Query Language flavors
   prompt: Select your Azure service
